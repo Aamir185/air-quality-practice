@@ -1,0 +1,22 @@
+version: 2
+
+sources:
+  - name: raw
+    description: Files landed by ingest.py, one per city per day, with the values unchanged.
+    tables:
+      - name: air_quality
+        description: One row per city per hour, from the Open-Meteo Air Quality API.
+        config:
+          meta:
+            formatter: oldstyle  # the default treats the {...} below as placeholders
+            external_location: >-
+              read_json('data/raw/*/*.json', format = 'newline_delimited', filename = 'source_file',
+              columns = {city_id: 'VARCHAR', latitude: 'DOUBLE', longitude: 'DOUBLE',
+              observed_at: 'TIMESTAMP', pm2_5: 'DOUBLE', pm10: 'DOUBLE',
+              nitrogen_dioxide: 'DOUBLE', ingested_at: 'TIMESTAMPTZ'})
+          # Judged by the readings, not by when we fetched them, so old or empty data is noticed.
+          loaded_at_field: "observed_at at time zone 'Asia/Kolkata'"
+          freshness:
+            filter: pm2_5 is not null
+            warn_after: {count: 30, period: hour}
+            error_after: {count: 54, period: hour}

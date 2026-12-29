@@ -1,0 +1,28 @@
+name: air_quality
+version: "1.0.0"
+profile: air_quality
+require-dbt-version: [">=1.10.0", "<2.0.0"]
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+analysis-paths: ["analyses"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+models:
+  air_quality:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table
+
+seeds:
+  air_quality:
+    cities:
+      +column_types:
+        city_id: varchar
+        city_name: varchar
+        latitude: double
+        longitude: double

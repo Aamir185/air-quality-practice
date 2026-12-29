@@ -1,0 +1,36 @@
+[project]
+name = "air-quality-pipeline"
+version = "1.0.0"
+description = "A daily, tested, monitored air quality pipeline"
+requires-python = ">=3.11"
+dependencies = [
+    "altair>=5",
+    "dbt-core>=1.10,<2",
+    "dbt-duckdb>=1.10",
+    "duckdb>=1.4",
+    "pandas>=2.2",
+    "pyarrow>=17",
+    "requests>=2.32",
+    "streamlit>=1.50",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.14"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+ignore = ["tests"]

@@ -1,0 +1,13 @@
+version: 2
+
+models:
+  - name: stg_air_quality
+    description: Raw readings for the cities we track, with clean names and types.
+    columns:
+      - name: city_id
+        data_tests: [not_null]
+      - name: observed_at
+        description: Start of the hour, in India time.
+        data_tests: [not_null]
+      - name: source_file
+        description: The raw file this row came from. Start here when a number looks wrong.

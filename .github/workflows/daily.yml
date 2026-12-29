@@ -1,0 +1,98 @@
+name: Daily pipeline
+
+on:
+  schedule:
+    - cron: "17 1 * * *" # 01:17 UTC, which is 06:47 in India
+  workflow_dispatch:
+    inputs:
+      simulate_failure:
+        description: Fail on purpose, to see the alert
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # save the new data
+  issues: write # raise and close alerts
+
+concurrency:
+  group: daily-pipeline # never two runs at once
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # The pipeline works in data/, which Git ignores. production/ holds what earlier runs saved.
+      - name: Load the saved data
+        run: cp -R production data
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Install
+        run: uv sync --locked
+
+      - name: Extract
+        run: make extract
+
+      - name: Check freshness
+        run: make freshness
+
+      - name: Transform and test
+        run: make transform
+
+      - name: Fail on purpose
+        if: inputs.simulate_failure
+        run: exit 1
+
+      # Reached only if every step above passed.
+      - name: Publish
+        run: make publish
+
+      - name: Record the run and save
+        if: always()
+        env:
+          STATUS: ${{ job.status }}
+        run: |
+          uv run python monitor.py "$STATUS"
+          git config user.name "pipeline-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # After a failure, save only the run history, so the dashboard keeps the last good data.
+          if [ "$STATUS" = "success" ]; then cp -R data/. production/; else cp data/monitoring/runs.jsonl production/monitoring/; fi
+          git add production
+          git commit -m "data: pipeline run ($STATUS)"
+          git pull --rebase
+          git push
+
+      - name: Raise an alert
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WEBHOOK: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: |
+          message="The daily pipeline failed. The dashboard still shows the last good data. Log: $RUN_URL"
+          open=$(gh issue list --label pipeline-alert --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$message"
+          else
+            gh label create pipeline-alert --color B60205 --description "Raised by the daily pipeline" --force
+            gh issue create --title "Daily pipeline failed" --label pipeline-alert --body "$message"
+          fi
+          if [ -n "$WEBHOOK" ]; then
+            curl -fsS --retry 3 -H "Content-Type: application/json" -d "{\"text\": \"$message\"}" "$WEBHOOK"
+          fi
+
+      - name: Close the alert after recovery
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh issue list --label pipeline-alert --state open --json number --jq '.[].number' |
+          while read -r number; do
+            gh issue close "$number" --comment "Recovered. Log: $RUN_URL"
+          done

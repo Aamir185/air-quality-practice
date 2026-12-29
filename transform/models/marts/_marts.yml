@@ -1,0 +1,105 @@
+version: 2
+
+models:
+  - name: dim_city
+    description: The cities we track. Edit seeds/cities.csv to change them.
+    columns:
+      - name: city_id
+        data_tests: [unique, not_null]
+      - name: city_name
+        data_tests: [not_null]
+
+  - name: fct_air_quality_hourly
+    description: One row per city per hour.
+    columns:
+      - name: reading_id
+        description: City plus hour. A repeat means the same reading was loaded twice.
+        data_tests: [unique, not_null]
+      - name: city_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_city')
+                field: city_id
+      - name: pm2_5
+        description: Fine particles, in µg/m³. The most harmful of the three to lungs.
+        data_tests:
+          - in_range:
+              arguments: {min_value: 0, max_value: 2000}
+      - name: pm10
+        description: Coarser dust, in µg/m³.
+        data_tests:
+          - in_range:
+              arguments: {min_value: 0, max_value: 5000}
+      - name: nitrogen_dioxide
+        description: Mostly from traffic and industry, in µg/m³.
+        data_tests:
+          - in_range:
+              arguments: {min_value: 0, max_value: 2000}
+
+  - name: fct_air_quality_daily
+    description: One row per city per day, with the day's average and health band.
+    columns:
+      - name: city_day_id
+        data_tests: [unique, not_null]
+      - name: avg_pm2_5
+        description: Average of the day's hourly readings, in µg/m³. Same for the other pollutants.
+      - name: max_pm2_5
+        description: The worst hour of the day, in µg/m³.
+      - name: hours_measured
+        description: Hours with every pollutant. Should be 24; fewer means the source had gaps that day.
+        data_tests:
+          - in_range:
+              arguments: {min_value: 24, max_value: 24}
+              config: {severity: warn}
+      - name: pm2_5_band
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [Good, Satisfactory, Moderate, Poor, Very poor, Severe]
+              config: {severity: warn}
+
+  - name: agg_air_quality_by_hour
+    description: One row per city per hour of the day, averaged over the last 90 days.
+    columns:
+      - name: city_hour_id
+        data_tests: [unique, not_null]
+      - name: reading_hour
+        description: From 0 (midnight) to 23, in India time.
+
+  - name: my_question
+    description: The answer to your own question, shown on its own dashboard tab.
+    columns:
+      - name: label
+        data_tests: [not_null]
+      - name: value
+        data_tests: [not_null]
+
+unit_tests:
+  - name: band_edges_match_cpcb
+    description: The number on each edge belongs to the lower band.
+    model: fct_air_quality_daily
+    given:
+      - input: ref('dim_city')
+        rows:
+          - {city_id: a, city_name: A}
+      - input: ref('fct_air_quality_hourly')
+        rows:
+          - {city_id: a, reading_date: 2026-01-01, pm2_5: 30}
+          - {city_id: a, reading_date: 2026-01-02, pm2_5: 60}
+          - {city_id: a, reading_date: 2026-01-03, pm2_5: 90}
+          - {city_id: a, reading_date: 2026-01-04, pm2_5: 120}
+          - {city_id: a, reading_date: 2026-01-05, pm2_5: 250}
+          - {city_id: a, reading_date: 2026-01-06, pm2_5: 250.1}
+          # Two readings on one day: the band uses the average, 31.
+          - {city_id: a, reading_date: 2026-01-07, pm2_5: 2}
+          - {city_id: a, reading_date: 2026-01-07, pm2_5: 60}
+    expect:
+      rows:
+        - {reading_date: 2026-01-01, pm2_5_band: Good}
+        - {reading_date: 2026-01-02, pm2_5_band: Satisfactory}
+        - {reading_date: 2026-01-03, pm2_5_band: Moderate}
+        - {reading_date: 2026-01-04, pm2_5_band: Poor}
+        - {reading_date: 2026-01-05, pm2_5_band: Very poor}
+        - {reading_date: 2026-01-06, pm2_5_band: Severe}
+        - {reading_date: 2026-01-07, pm2_5_band: Satisfactory}

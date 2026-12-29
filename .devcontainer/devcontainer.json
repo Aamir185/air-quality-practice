@@ -1,0 +1,23 @@
+{
+  "name": "air-quality-pipeline",
+  "image": "mcr.microsoft.com/devcontainers/python:3.13",
+  "postCreateCommand": "pip install --user uv && uv sync",
+  "waitFor": "postCreateCommand",
+  "forwardPorts": [8501],
+  "portsAttributes": { "8501": { "label": "Dashboard", "onAutoForward": "openPreview" } },
+  "containerEnv": {
+    // So plain dbt commands work from the top folder.
+    "DBT_PROJECT_DIR": "transform",
+    "DBT_PROFILES_DIR": "transform",
+    // The Codespaces preview proxy needs these two off. The deployed app keeps them on.
+    "STREAMLIT_SERVER_ENABLE_CORS": "false",
+    "STREAMLIT_SERVER_ENABLE_XSRF_PROTECTION": "false"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python", "mechatroner.rainbow-csv"],
+      "settings": { "files.autoSave": "afterDelay" }
+    },
+    "codespaces": { "openFiles": ["WORKSHOP.md"] }
+  }
+}
